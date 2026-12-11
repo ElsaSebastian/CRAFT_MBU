@@ -44,6 +44,7 @@ yolov5/             YOLOv5 v6.1 (Ultralytics, AGPL-3.0) with the additions below
   eval_mbudet_attributes.py, eval_craft_u.py   test AP by size and by attribute (incl. TC-HARD)
   eval_oracle.py, diag_offset_e6.py, check_*.py, rgb_rescue*.py   analysis scripts
   bench_models.py       params / GFLOPs / FPS
+  train_frcnn.py        Faster R-CNN R50-FPN v2 single-modality baseline (torchvision), same scoring
   data/mbu_*.yaml       dataset configs
 mbudet_jobs/        launch scripts for the MBUDet reproduction (IR baseline, Stage 1, Stage 2, test eval)
 jobs/               launch scripts for every CRAFT experiment (E0-E7, CRAFT-U seeds, DroneVehicle)
