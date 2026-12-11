@@ -1,0 +1,9 @@
+# MBUDet Stage 2 / eval: paired IR (reference, labels used for detection) + RGB after SA (sensed)
+# The paired loader uses `path`/`train|val|test` for IR and swaps `ir` -> `rgb_sa` for the RGB pair (same file stems).
+path: /home/elsas/mbudet/MBU/ir
+rgb_path: /home/elsas/mbudet/MBU/rgb_sa
+train: images/train
+val: images/val
+test: images/test
+nc: 1
+names: ['uav']

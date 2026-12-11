@@ -1,0 +1,8 @@
+# DVS: DroneVehicle (paired IR + RGB, 640x512 after border crop). DV-Shift: RGB translated U(-32,32)^2 px (dv_shift.py).
+path: /home/elsas/datasets/DVS/ir
+rgb_path: /home/elsas/datasets/DVS/rgb_sa
+train: images/train
+val: images/val
+test: images/test
+nc: 5
+names: ['car', 'truck', 'bus', 'van', 'freight car']

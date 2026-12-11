@@ -1,0 +1,8 @@
+# E0: paired IR (reference, detection labels) + GA RGB (make_rgb_ga.py). Loader swaps /ir/ -> /rgb_ga/.
+path: /home/elsas/mbudet/MBU/ir
+rgb_path: /home/elsas/mbudet/MBU/rgb_ga
+train: images/train
+val: images/val
+test: images/test
+nc: 1
+names: ['uav']

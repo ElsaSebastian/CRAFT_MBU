@@ -1,0 +1,7 @@
+# Stage 1 for DroneVehicle: RGB only (aligned DV RGB; the RGB backbone is translation-equivariant, so it is shared by DV and DVS)
+path: /home/elsas/datasets/DV/rgb_sa
+train: images/train
+val: images/val
+test: images/test
+nc: 5
+names: ['car', 'truck', 'bus', 'van', 'freight car']

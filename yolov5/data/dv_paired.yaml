@@ -1,0 +1,8 @@
+# DV: DroneVehicle (paired IR + RGB, 640x512 after border crop). Original (aligned).
+path: /home/elsas/datasets/DV/ir
+rgb_path: /home/elsas/datasets/DV/rgb_sa
+train: images/train
+val: images/val
+test: images/test
+nc: 5
+names: ['car', 'truck', 'bus', 'van', 'freight car']

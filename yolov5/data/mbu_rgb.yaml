@@ -1,0 +1,7 @@
+# MBUDet Stage 1: RGB after SA (resized straight to 640x512), RGB labels
+path: /home/elsas/mbudet/MBU/rgb_sa
+train: images/train
+val: images/val
+test: images/test
+nc: 1
+names: ['uav']

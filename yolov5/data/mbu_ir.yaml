@@ -1,0 +1,7 @@
+# IR-only baseline (YOLOv5s IR only, paper Table: AP50 86.4)
+path: /home/elsas/mbudet/MBU/ir
+train: images/train
+val: images/val
+test: images/test
+nc: 1
+names: ['uav']

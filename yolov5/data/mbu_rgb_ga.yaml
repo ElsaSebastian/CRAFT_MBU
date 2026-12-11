@@ -1,0 +1,7 @@
+# Stage 1 for E0: RGB after geometric pre-alignment (GA, make_rgb_ga.py; crop of the IR view, single resize to 320x256), RGB labels in IR-frame geometry
+path: /home/elsas/mbudet/MBU/rgb_ga
+train: images/train
+val: images/val
+test: images/test
+nc: 1
+names: ['uav']
