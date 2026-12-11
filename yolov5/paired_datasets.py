@@ -40,8 +40,10 @@ class PairedDataset(LoadImagesAndLabels):
     def __init__(self, path, rgb_swap=("/ir/", "/rgb_sa/"), **kw):
         cache = kw.pop("cache_images", False)
         super().__init__(path, cache_images=False, **kw)   # IR: file list, labels, rect shapes, batch shapes
-        a, b = rgb_swap
+        a, b = (s.replace("/", os.sep) for s in rgb_swap)    # file lists use os.sep ("\" on Windows)
         self.rgb_files = [f.replace(a, b) for f in self.img_files]
+        same = sum(r == i for r, i in zip(self.rgb_files, self.img_files))
+        assert not same, f"RGB path swap {a!r} -> {b!r} did not change {same} IR paths, e.g. {self.img_files[0]}"
         missing = [f for f in self.rgb_files if not os.path.isfile(f)]
         assert not missing, f"{len(missing)} RGB pairs missing, e.g. {missing[:3]}"
         rgb_label_files = [f.replace(a, b) for f in self.label_files]
