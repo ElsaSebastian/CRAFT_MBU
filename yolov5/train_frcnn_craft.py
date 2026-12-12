@@ -88,12 +88,15 @@ def to_norm(boxes_list, H, W):
 
 
 class CRAFTFRCNN(nn.Module):
-    def __init__(self, imgsz, gate="pixel"):
+    def __init__(self, imgsz, gate="pixel", residual=False):
         super().__init__()
         self.det = build_model(imgsz)                         # IR Faster R-CNN, COCO weights
         self.rgb = build_model(imgsz, pretrained=False).backbone.body   # replaced by Stage-1 weights
         self.tmm = nn.ModuleList(CRAFTBlock(c, gate=gate, fusion="mff") for c in FUSE_CH)
         self.aux, self.rgb_frozen = None, False
+        # --residual (Fix B): fused = f_ir + gamma * CRAFTBlock(...), gamma per channel, starting at 0, so training
+        # starts from the plain IR detector and the COCO FPN first sees unchanged IR features.
+        self.gamma = nn.ParameterList(nn.Parameter(torch.zeros(1, c, 1, 1)) for c in FUSE_CH) if residual else None
 
     def load_rgb(self, ckpt):
         sd = torch.load(ckpt, map_location="cpu")["model"]
@@ -128,9 +131,9 @@ class CRAFTFRCNN(nn.Module):
         with torch.set_grad_enabled(not self.rgb_frozen and torch.is_grad_enabled()):
             f_rgb = self.rgb(il_rgb.tensors)
         aux = []
-        for k, blk in zip(FUSE_KEYS, self.tmm):
+        for i, (k, blk) in enumerate(zip(FUSE_KEYS, self.tmm)):
             fused, phi, w = blk(f_rgb[k], feats[k])
-            feats[k] = fused
+            feats[k] = fused if self.gamma is None else feats[k] + self.gamma[i] * fused
             aux.append((phi, w))
         self.aux = aux
         features = det.backbone.fpn(feats)
@@ -167,6 +170,7 @@ def main():
     ap.add_argument("--rgb-weights", default="", help="Stage-1 RGB-only Faster R-CNN best.pt (train_frcnn.py)")
     ap.add_argument("--attrs", default="", help="Anti-UAV300 test attribute json (for TC-HARD etc.)")
     ap.add_argument("--gate", default="pixel", choices=["pixel", "scalar"])
+    ap.add_argument("--residual", action="store_true", help="Fix B: fused = IR + gamma*CRAFT, gamma starts at 0")
     ap.add_argument("--ir-jitter", action="store_true", help="IR jitter augmentation (final CRAFT recipe)")
     ap.add_argument("--lam-field", type=float, default=0.1)
     ap.add_argument("--lam-weight", type=float, default=1.0)
@@ -193,7 +197,7 @@ def main():
         PairedFolder(opt.root, opt.rgb_root, split, train), batch_size=bs, shuffle=train, num_workers=opt.workers,
         collate_fn=collate, pin_memory=True, persistent_workers=opt.workers > 0)
     val_loader = mk("val", False, opt.batch_size)
-    model = CRAFTFRCNN(opt.imgsz, gate=opt.gate)
+    model = CRAFTFRCNN(opt.imgsz, gate=opt.gate, residual=opt.residual)
     if not opt.eval_only:
         assert opt.rgb_weights and os.path.exists(opt.rgb_weights), "--rgb-weights (Stage-1 RGB best.pt) is required"
         n = model.load_rgb(opt.rgb_weights)
@@ -202,7 +206,7 @@ def main():
     n_params = sum(p.numel() for p in model.parameters())
     n_train = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print(f"CRAFT Faster R-CNN R50-FPN v2: {n_params / 1e6:.2f} M params ({n_train / 1e6:.2f} M trainable), "
-          f"gate {opt.gate}, ir_jitter {opt.ir_jitter}, imgsz {opt.imgsz}", flush=True)
+          f"gate {opt.gate}, ir_jitter {opt.ir_jitter}, residual {opt.residual}, lam_field {opt.lam_field}, lam_weight {opt.lam_weight}, imgsz {opt.imgsz}", flush=True)
 
     if not opt.eval_only:
         train_loader = mk("train", True, opt.batch_size)
