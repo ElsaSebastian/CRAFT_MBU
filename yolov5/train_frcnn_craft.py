@@ -65,7 +65,8 @@ class PairedFolder(torch.utils.data.Dataset):
         assert ir.size == rgb.size, (p, ir.size, rgb.size)
         w, h = ir.size
         b_ir, b_rgb = read_boxes(self._lab(self.root, p), w, h), read_boxes(self._lab(self.rgb_root, p), w, h)
-        t = torch.cat([TF.to_tensor(ir), TF.to_tensor(rgb)], 0)          # (6, H, W) = [IR | RGB]
+        t = torch.cat([TF.pil_to_tensor(ir), TF.pil_to_tensor(rgb)], 0)  # (6, H, W) uint8 = [IR | RGB]; /255 on the GPU
+        # (uint8 keeps the worker -> main shared-memory traffic 4x smaller than float; /dev/shm can be small)
         if self.train and random.random() < 0.5:
             t = t.flip(-1)
             fl = lambda b: torch.stack([w - b[:, 2], b[:, 1], w - b[:, 0], b[:, 3]], 1) if len(b) else b  # noqa: E731
@@ -148,7 +149,7 @@ def predict(model, loader, device, max_batches=0):
     model.eval()
     out = []
     for bi, (ims, tgts, seqs) in enumerate(loader):
-        res = model([x.to(device) for x in ims])
+        res = model([x.to(device).float() / 255 for x in ims])
         for r, t, s in zip(res, tgts, seqs):
             pred = torch.cat([r["boxes"].float().cpu(), r["scores"].float().cpu()[:, None],
                               torch.zeros(len(r["boxes"]), 1)], 1)
@@ -223,7 +224,7 @@ def main():
                     break
                 for g in optim.param_groups:
                     g["lr"] = lr_at(it)
-                ims = [x.to(device, non_blocking=True) for x in ims]
+                ims = [x.to(device, non_blocking=True).float() / 255 for x in ims]
                 tgts = [{k: v.to(device) for k, v in t.items()} for t in tgts]
                 if opt.ir_jitter:      # all MBU frames are 640x512, so the batch stacks at full resolution
                     x6 = torch.stack(ims)
