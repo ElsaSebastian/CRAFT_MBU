@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parent
 for p in (str(ROOT), str(ROOT.parent)):
     if p not in sys.path:
         sys.path.append(p)
+from craft_modules import ir_jitter  # noqa: E402
 from eval_mbudet_attributes import ATTRS, SIZES, score  # noqa: E402
 
 
@@ -98,6 +99,8 @@ def main():
     ap.add_argument("--batch-size", type=int, default=16)
     ap.add_argument("--imgsz", type=int, default=320)
     ap.add_argument("--lr", type=float, default=0.02)
+    ap.add_argument("--ir-jitter", action="store_true",
+                    help="IR jitter augmentation (same as CRAFT, p_global 0.5, p_box 0.3); separates jitter from fusion")
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--val-every", type=int, default=5)
@@ -117,7 +120,8 @@ def main():
     val_loader = mk("val", False, opt.batch_size)
     model = build_model(opt.imgsz).to(device)
     n_params = sum(p.numel() for p in model.parameters())
-    print(f"Faster R-CNN R50-FPN v2, {n_params / 1e6:.2f} M params, imgsz {opt.imgsz}, root {opt.root}", flush=True)
+    print(f"Faster R-CNN R50-FPN v2, {n_params / 1e6:.2f} M params, imgsz {opt.imgsz}, root {opt.root}, "
+          f"ir_jitter {opt.ir_jitter}", flush=True)
 
     if not opt.eval_only:
         train_loader = mk("train", True, opt.batch_size)
@@ -141,6 +145,15 @@ def main():
                     g["lr"] = lr_at(it)
                 ims = [x.to(device, non_blocking=True) for x in ims]
                 tgts = [{k: v.to(device) for k, v in t.items()} for t in tgts]
+                if opt.ir_jitter:      # all MBU frames are 640x512, so the batch stacks at full resolution
+                    x = torch.stack(ims)
+                    H0, W0 = x.shape[-2:]
+                    rows = [torch.stack([torch.full_like(b[:, 0], i), torch.zeros_like(b[:, 0]),
+                                         (b[:, 0] + b[:, 2]) / 2 / W0, (b[:, 1] + b[:, 3]) / 2 / H0,
+                                         (b[:, 2] - b[:, 0]) / W0, (b[:, 3] - b[:, 1]) / H0], 1)
+                            for i, b in enumerate(t["boxes"] for t in tgts) if len(b)]
+                    t_ir = torch.cat(rows) if rows else torch.zeros(0, 6, device=device)
+                    ims = list(ir_jitter(x, t_ir, 0.5, 0.3))
                 with torch.autocast(device_type=device.type, enabled=device.type == "cuda"):
                     ld = model(ims, tgts)
                     loss = sum(ld.values())
