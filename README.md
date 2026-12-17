@@ -25,6 +25,25 @@ The clear gain is on TC-HARD (hard thermal-crossover sequences, +2.3). The E6 ga
 jitter together; their separate effects have not been measured yet. Params and GFLOPs: batch 1, 320×320,
 GFLOPs = 2 × thop MACs (`yolov5/bench_models.py`).
 
+## Second detector: Faster R-CNN (MBU test set, 3 seeds, mean ± std)
+
+torchvision Faster R-CNN R50-FPN v2 (COCO init), 320 px input, 80 epochs, batch 8, lr 0.01, same scoring as above.
+CRAFT uses the same fusion block at ResNet stages 2–4 (before the FPN), with the auxiliary losses scaled down 10×
+(`--lam-field 0.01 --lam-weight 0.1`, chosen on the validation set), because the Faster R-CNN detection loss is much
+smaller than the YOLO loss.
+
+| Model | AP50 | AP75 | AP50:95 | Small AP50 | TC-HARD AP50 | Params | GFLOPs | FPS |
+|---|---|---|---|---|---|---|---|---|
+| IR only | 92.3 ± 0.3 | **42.6 ± 0.6** | **48.5 ± 0.4** | **82.3 ± 1.4** | 69.2 ± 1.0 | 43.26 M | 295.7 | 39.6 |
+| IR only + IR jitter | 92.0 ± 0.2 | 38.7 ± 0.8 | 46.6 ± 0.2 | 81.2 ± 0.4 | 71.8 ± 0.0 | 43.26 M | 295.7 | 39.6 |
+| CRAFT | 92.3 ± 0.3 | 40.1 ± 0.4 | 47.2 ± 0.2 | 79.9 ± 0.6 | **71.9 ± 0.4** | 78.32 M | 313.5 | 30.4 |
+
+On Faster R-CNN the TC-HARD gain comes from IR jitter, not from the fusion: IR jitter alone gives the same TC-HARD as
+CRAFT (71.8 vs 71.9). Compared at the same augmentation (vs IR only + IR jitter), CRAFT fusion improves AP50:95
+(+0.6) and AP75 (+1.4) but lowers small-drone AP50 (−1.2). Plain IR only (no jitter) has the best box accuracy.
+The IR-only runs (no jitter) were trained on a different GPU from the other two rows. Params/GFLOPs/FPS: batch 1,
+320×320, FP32, GFLOPs from `torch.utils.flop_counter` (`yolov5/bench_frcnn.py`; 9.07 vs 9.16 thop for CRAFT-U E6).
+
 ## Repository layout
 
 ```
