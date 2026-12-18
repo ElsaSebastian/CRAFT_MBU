@@ -64,6 +64,8 @@ yolov5/             YOLOv5 v6.1 (Ultralytics, AGPL-3.0) with the additions below
   eval_oracle.py, diag_offset_e6.py, check_*.py, rgb_rescue*.py   analysis scripts
   bench_models.py       params / GFLOPs / FPS
   train_frcnn.py        Faster R-CNN R50-FPN v2 single-modality baseline (torchvision), same scoring
+  train_frcnn_craft.py  CRAFT on Faster R-CNN (fusion before the FPN)
+  train_rtdetr_craft.py RT-DETR-l: Stage 1 RGB, IR-only and CRAFT (fusion on the HGNetv2 outputs), same scoring
   data/mbu_*.yaml       dataset configs
 mbudet_jobs/        launch scripts for the MBUDet reproduction (IR baseline, Stage 1, Stage 2, test eval)
 jobs/               launch scripts for every CRAFT experiment (E0-E7, CRAFT-U seeds, DroneVehicle)
