@@ -262,8 +262,11 @@ def train(opt):
         for k in ("train", "val", "test"):
             data_dict[k] = str(rgb_p / Path(data_dict[k]).relative_to(ir_p))
         data_dict["path"] = str(rgb_p)
+        # the paired loader needs a second image per sample; the IR image is loaded but not used (--fusion none)
+        swap = ("/" + rgb_p.name + "/", "/" + ir_p.name + "/")
         LOGGER.info(f"Stage 1 (RGB only): {data_dict['train']}")
-    swap = ("/" + Path(data_dict["path"]).name + "/", "/" + Path(data_dict["rgb_path"]).name + "/")
+    else:
+        swap = ("/" + Path(data_dict["path"]).name + "/", "/" + Path(data_dict["rgb_path"]).name + "/")
 
     model = CRAFTRTDETR(opt.cfg, nc=nc, gate=opt.gate, fusion=opt.fusion)
     n_ok, n_all = model.load_ir(opt.ir_weights)
