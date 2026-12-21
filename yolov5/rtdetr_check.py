@@ -8,7 +8,20 @@ from pathlib import Path
 import torch
 
 sys.argv += [] if len(sys.argv) > 1 else ["../runs/rtdetr_craft_s1/weights/last.pt"]
+import json  # noqa: E402
+
+import __main__  # noqa: E402
 import train_rtdetr_craft as T  # noqa: E402
+
+__main__.CRAFTRTDETR = T.CRAFTRTDETR      # the checkpoint was saved from the training script (__main__)
+
+# 1) test results of all RT-DETR runs so far
+for f in sorted(Path("../runs/eval").glob("rtdetr_*_attributes.json")):
+    r = json.load(open(f))["results"]
+    g = lambda k, m="AP50": "n/a" if r.get(k) is None else f"{r[k][m] * 100:.1f}"  # noqa: E731
+    print(f"{f.name[:-16]:22s} AP50 {g('Overall')}  AP75 {g('Overall', 'AP75')}  AP50:95 {g('Overall', 'AP50_95')}"
+          f"  Small {g('Small')}  TC-HARD {g('TC-HARD')}")
+print()
 from utils.general import check_dataset  # noqa: E402
 from paired_datasets import create_paired_dataloader  # noqa: E402
 
