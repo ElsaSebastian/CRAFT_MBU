@@ -11,5 +11,5 @@ set E=..\runs\eval
 if exist %E%\rtdetr_rgb_sa_s1_attributes.json (echo === Stage 1 already done, skipping) else python train_rtdetr_craft.py --fusion none --stage1-rgb %COMMON% --name rtdetr_rgb_sa_s1
 if not exist ..\runs\rtdetr_rgb_sa_s1\weights\best.pt (echo === Stage 1 did not finish, stopping & exit /b 1)
 if exist %E%\rtdetr_ir_jitter_s1_attributes.json (echo === IR only + jitter already done, skipping) else python train_rtdetr_craft.py --fusion none --ir-jitter %COMMON% --name rtdetr_ir_jitter_s1
-if exist %E%\rtdetr_craft_s1_attributes.json (echo === CRAFT already done, skipping) else python train_rtdetr_craft.py --rgb-weights ../runs/rtdetr_rgb_sa_s1/weights/best.pt --ir-jitter %COMMON% --name rtdetr_craft_s1
+if exist %E%\rtdetr_craft_fp32_s1_attributes.json (echo === CRAFT already done, skipping) else python train_rtdetr_craft.py --rgb-weights ../runs/rtdetr_rgb_sa_s1/weights/best.pt --ir-jitter %COMMON% --name rtdetr_craft_fp32_s1
 echo ALL RT-DETR RUNS DONE

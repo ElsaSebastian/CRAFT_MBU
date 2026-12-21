@@ -55,6 +55,21 @@ from utils.torch_utils import ModelEMA, select_device  # noqa: E402
 
 TMM_LAYERS = (3, 7, 9)      # backbone outputs read by the neck (layers 19, 14 and 10 of rtdetr-l.yaml)
 STRIDES = [8, 16, 32]
+FP32_LAYERS = (10, 11, 14, 19)   # layers that read the fused features (10 <- 9 via -1, 11 = AIFI after it, 14 <- 7, 19 <- 3)
+
+
+def repair_bn(model, ref):
+    """Replace non-finite BatchNorm running stats in model by those of ref (the EMA model, not yet updated).
+    Returns how many BN layers were repaired."""
+    n = 0
+    refm = dict(ref.named_modules())
+    for name, mod in model.named_modules():
+        if isinstance(mod, nn.modules.batchnorm._BatchNorm) and mod.running_mean is not None:
+            if not (torch.isfinite(mod.running_mean).all() and torch.isfinite(mod.running_var).all()):
+                mod.running_mean.copy_(refm[name].running_mean)
+                mod.running_var.copy_(refm[name].running_var)
+                n += 1
+    return n
 
 
 def tload(path):
@@ -152,10 +167,17 @@ class CRAFTRTDETR(nn.Module):
         for m in self.ir.model[:-1]:
             if m.f != -1:
                 x = y[m.f] if isinstance(m.f, int) else [x if j == -1 else y[j] for j in m.f]
-            x = m(x)
+            if f_rgb is not None and m.i in FP32_LAYERS:
+                # the layers that read a fused feature run in fp32: under AMP an fp16 overflow here gave inf in the
+                # BatchNorm running stats of layer 10 and everything after it (val AP 0 from epoch 13, seed 1)
+                with torch.autocast(device_type=x.device.type, enabled=False):
+                    x = m(x.float())
+            else:
+                x = m(x)
             if f_rgb is not None and m.i in TMM_LAYERS:
                 k = TMM_LAYERS.index(m.i)
-                fused, phi, w = self.tmm[k](f_rgb[m.i], x)
+                with torch.autocast(device_type=x.device.type, enabled=False):
+                    fused, phi, w = self.tmm[k](f_rgb[m.i].float(), x.float())
                 aux.append((phi, w))
                 y.append(fused)                  # the neck reads the fused feature ...
                 if m.i == TMM_LAYERS[-1]:
@@ -304,6 +326,7 @@ def train(opt):
     ema = ModelEMA(model)
     nw = round(opt.warmup_epochs * nb)
     last_opt_step, best_fitness = -1, -1.0
+    n_bn_fix = 0
     scaler = amp.GradScaler(enabled=device.type != "cpu")
     log = open(save_dir / "results.csv", "w")
     log.write("epoch,giou,cls,l1,det_total,field,gate,total,val_AP50,val_AP50-95,fitness,lr\n")
@@ -344,6 +367,11 @@ def train(opt):
             model.aux = None
             loss = loss_det + opt.lam_field * l_field + opt.lam_weight * l_gate
             scaler.scale(loss).backward()
+            with torch.no_grad():
+                nfix = repair_bn(model, ema.ema)          # safety net: never let inf/NaN BN stats into the EMA
+            if nfix:
+                n_bn_fix += nfix
+                LOGGER.info(f"WARNING: repaired non-finite BatchNorm stats in {nfix} layers (epoch {epoch}, batch {i})")
             if ni - last_opt_step >= accumulate:
                 scaler.unscale_(optimizer)
                 torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=10.0)
@@ -380,6 +408,7 @@ def train(opt):
             best_fitness = fi
             torch.save(ckpt, best)
         del ckpt
+    LOGGER.info(f"BatchNorm repairs during training: {n_bn_fix}")
     LOGGER.info(f"\n{epochs} epochs completed in {(time.time() - t0) / 3600:.3f} hours. Results in {save_dir}")
 
     # test with best.pt
