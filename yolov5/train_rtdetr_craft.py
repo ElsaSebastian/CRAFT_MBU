@@ -55,7 +55,11 @@ from utils.torch_utils import ModelEMA, select_device  # noqa: E402
 
 TMM_LAYERS = (3, 7, 9)      # backbone outputs read by the neck (layers 19, 14 and 10 of rtdetr-l.yaml)
 STRIDES = [8, 16, 32]
-FP32_LAYERS = (10, 11, 14, 19)   # layers that read the fused features (10 <- 9 via -1, 11 = AIFI after it, 14 <- 7, 19 <- 3)
+FP32_FROM = 10              # AMP only in the backbone (layers 0-9); neck, transformer encoder and decoder run in fp32
+
+
+def to_fp32(v):
+    return [t.float() for t in v] if isinstance(v, (list, tuple)) else v.float()
 
 
 def repair_bn(model, ref):
@@ -162,16 +166,17 @@ class CRAFTRTDETR(nn.Module):
                     f_rgb = self._run_rgb(x[:, 3:])
             else:
                 f_rgb = self._run_rgb(x[:, 3:])
+        imgs = x
         x = x[:, :3]
         y, aux = [], []
         for m in self.ir.model[:-1]:
             if m.f != -1:
                 x = y[m.f] if isinstance(m.f, int) else [x if j == -1 else y[j] for j in m.f]
-            if f_rgb is not None and m.i in FP32_LAYERS:
-                # the layers that read a fused feature run in fp32: under AMP an fp16 overflow here gave inf in the
-                # BatchNorm running stats of layer 10 and everything after it (val AP 0 from epoch 13, seed 1)
-                with torch.autocast(device_type=x.device.type, enabled=False):
-                    x = m(x.float())
+            if m.i >= FP32_FROM:
+                # fp16 overflows here gave inf BatchNorm statistics (val AP 0) and, when they came at every step, drove
+                # the GradScaler to 0 and the weights to NaN (rtdetr_ir_s1, epoch 22)
+                with torch.autocast(device_type=imgs.device.type, enabled=False):
+                    x = m(to_fp32(x))
             else:
                 x = m(x)
             if f_rgb is not None and m.i in TMM_LAYERS:
@@ -186,7 +191,8 @@ class CRAFTRTDETR(nn.Module):
                 y.append(x if m.i in self.ir.save else None)
         self.aux = aux
         head = self.ir.model[-1]
-        return head([y[j] for j in head.f], batch)
+        with torch.autocast(device_type=imgs.device.type, enabled=False):
+            return head(to_fp32([y[j] for j in head.f]), batch)
 
 
 def rtdetr_loss(criterion, preds, targets):
@@ -377,6 +383,8 @@ def train(opt):
                 torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=10.0)
                 scaler.step(optimizer)
                 scaler.update()
+                if scaler.is_enabled() and scaler.get_scale() < 1e-3:   # at 0 the next step would write NaN weights
+                    raise SystemExit(f"STOPPED: training collapsed (every step overflows) at epoch {epoch}, batch {i}")
                 optimizer.zero_grad()
                 ema.update(model)
                 last_opt_step = ni
