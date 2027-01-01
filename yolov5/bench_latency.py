@@ -1,4 +1,4 @@
-"""Latency table for the paper: params, GFLOPs, latency (ms per image), FPS and GPU memory of all four detectors, IR only
+"""Latency table for the paper: params, GFLOPs, latency (ms per image), FPS and GPU memory of all detectors, IR only
 and CRAFT (and MBUDet on YOLOv5su), measured on ONE machine with the same method. Run it on an idle GPU.
 
   python bench_latency.py            (from the yolov5 folder; about 5 minutes)
@@ -6,7 +6,7 @@ and CRAFT (and MBUDet on YOLOv5su), measured on ONE machine with the same method
 Method: batch 1, FP32, PyTorch, no layer fusing, 50 warm-up images, then 300 timed images (GPU synchronised before and
 after each image), 3 repeats; the repeat with the median mean latency is reported. YOLO and RT-DETR get 320x320; Faster
 R-CNN resizes 640x512 to 320x256 inside, as in training. Timed: the network, from the image tensor on the GPU to the raw
-boxes. Faster R-CNN includes its own NMS; YOLO26s and RT-DETR need none; for YOLOv5su NMS is NOT included
+boxes. Faster R-CNN includes its own NMS; YOLO26s and RT-DETR need none; for YOLOv5su and Swin-T (YOLOv5su head) NMS is NOT included
 (0.7-0.9 ms per image with our trained models on the H100 slice).
 IR jitter is used in training only, so "IR only + jitter" costs the same as "IR only", and MBUDet + jitter as MBUDet.
 Memory = peak GPU memory of tensors while detecting one image (weights included, CUDA context not included).
@@ -26,6 +26,7 @@ for p in (str(ROOT), str(ROOT.parent), "/home/elsas/yolonew_pkgs"):
     if p not in sys.path:
         sys.path.append(p)
 import train_frcnn_craft  # noqa: E402
+from models.craft_swin import CRAFTSwin  # noqa: E402
 from models.craft_u import CRAFTU  # noqa: E402
 from models.craft_u26 import CRAFTU26  # noqa: E402
 from train_frcnn import build_model  # noqa: E402
@@ -57,6 +58,8 @@ def models(runs):
     yield "YOLOv5su", "IR only", lambda: (CRAFTU(fusion="none"), r)
     yield "YOLOv5su", "MBUDet", lambda: (CRAFTU(gate="scalar"), r)
     yield "YOLOv5su", "CRAFT", lambda: (CRAFTU(), r)
+    yield "Swin-T", "IR only", lambda: (CRAFTSwin(fusion="none"), r)
+    yield "Swin-T", "CRAFT", lambda: (CRAFTSwin(), r)
     yield "YOLO26s", "IR only", lambda: (CRAFTU26(fusion="none"), r)
     yield "YOLO26s", "CRAFT", lambda: (CRAFTU26(), r)
     yield "RT-DETR-l", "IR only", lambda: (CRAFTRTDETR(fusion="none"), r)
